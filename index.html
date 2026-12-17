@@ -192,7 +192,7 @@ for(i=0;i<12;i++){var n=i+1,h,seg,dest,left;
   document.getElementById('m'+n).innerHTML=h+'<div class="bar"><i style="width:'+Math.round(pct)+'%"></i></div>';}
 
 // --- Waar ben ik: geolocation ---
-var toastT;function toast(t){var e=document.getElementById('toast');e.textContent=t;e.style.display='block';clearTimeout(toastT);toastT=setTimeout(function(){e.style.display='none';},4000);}
+var toastT;function toast(t){var e=document.getElementById('toast');e.textContent=t;e.style.display='block';clearTimeout(toastT);toastT=setTimeout(function(){e.style.display='none';},Math.max(4000,t.length*70));}
 var me=null,acc=null,watch=null,first=true,locBtn;
 var Loc=L.Control.extend({options:{position:'topleft'},onAdd:function(){var d=L.DomUtil.create('div','leaflet-bar');locBtn=L.DomUtil.create('button','loc',d);locBtn.title='Waar ben ik?';locBtn.innerHTML='📍';L.DomEvent.disableClickPropagation(d);L.DomEvent.on(locBtn,'click',toggleLoc);return d;}});
 m.addControl(new Loc());
@@ -212,7 +212,9 @@ function toggleLoc(){
 var SP=window.speechSynthesis,voice=null,sayBtn=null;
 function pickVoice(){if(!SP)return;var v=SP.getVoices();voice=v.filter(function(x){return /^nl[-_]NL/i.test(x.lang);})[0]||v.filter(function(x){return /^nl/i.test(x.lang);})[0]||null;}
 if(SP){pickVoice();SP.onvoiceschanged=pickVoice;}
-function stopSay(){if(SP)SP.cancel();if(sayBtn){sayBtn.classList.remove('on');sayBtn.textContent='🔊 Voorlezen';sayBtn=null;}}
+var utt=[],sayChk;
+// Calling cancel() right before speak() silently drops the new speech on some mobile browsers.
+function stopSay(){clearTimeout(sayChk);if(SP&&(SP.speaking||SP.pending))SP.cancel();utt=[];if(sayBtn){sayBtn.classList.remove('on');sayBtn.textContent='🔊 Voorlezen';sayBtn=null;}}
 function txt(el){return el?el.textContent.replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF\uFE0F]/gu,'').replace(/\s+/g,' ').trim():'';}
 function say(btn){
   if(!SP){toast('Voorlezen wordt niet ondersteund in deze browser.');return;}
@@ -222,7 +224,13 @@ function say(btn){
   // Queue per sentence: long utterances get cut off on some mobile browsers.
   var chunks=parts.join('. ').replace(/\.\s*\./g,'.').match(/[^.!?]+[.!?]*/g)||[];
   sayBtn=btn;btn.classList.add('on');btn.textContent='⏹ Stop';
-  chunks.forEach(function(c,i){var u=new SpeechSynthesisUtterance(c.trim());u.lang='nl-NL';if(voice)u.voice=voice;u.rate=1;if(i===chunks.length-1)u.onend=function(){if(sayBtn===btn)stopSay();};SP.speak(u);});
+  var started=false;if(SP.paused)SP.resume();
+  // Keep references: Chrome can garbage-collect queued utterances and stop mid-way.
+  chunks.forEach(function(c,i){var u=new SpeechSynthesisUtterance(c.trim());u.lang='nl-NL';if(voice)u.voice=voice;u.rate=1;u.volume=1;
+    u.onstart=function(){started=true;};
+    u.onerror=function(e){if(e.error!=='interrupted'&&e.error!=='canceled'){toast('Voorlezen mislukt ('+e.error+'). Open de pagina in Safari of Chrome.');if(sayBtn===btn)stopSay();}};
+    if(i===chunks.length-1)u.onend=function(){if(sayBtn===btn)stopSay();};utt.push(u);SP.speak(u);});
+  sayChk=setTimeout(function(){if(!started&&!SP.speaking&&sayBtn===btn){toast('Geen geluid? Zet je telefoon niet op stil, zet het mediavolume omhoog en open de pagina in Safari of Chrome (niet in WhatsApp).');stopSay();}},3000);
 }
 document.querySelectorAll('.say').forEach(function(b){b.addEventListener('click',function(){say(b);});});
 var _show=show;show=function(n,ns){stopSay();_show(n,ns);};

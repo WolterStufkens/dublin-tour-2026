@@ -209,7 +209,7 @@ function toggleLoc(){
 }
 
 // --- Voorlezen: Dutch speech synthesis ---
-var SP=window.speechSynthesis,voice=null,sayBtn=null;
+var SP=window.speechSynthesis,voice=null,sayBtn=null,IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),DBG=/[?&]debug/.test(location.search);
 function pickVoice(){if(!SP)return;var v=SP.getVoices();voice=v.filter(function(x){return /^nl[-_]NL/i.test(x.lang);})[0]||v.filter(function(x){return /^nl/i.test(x.lang);})[0]||null;}
 if(SP){pickVoice();SP.onvoiceschanged=pickVoice;}
 var utt=[],sayChk;
@@ -226,11 +226,14 @@ function say(btn){
   sayBtn=btn;btn.classList.add('on');btn.textContent='⏹ Stop';
   var started=false;if(SP.paused)SP.resume();
   // Keep references: Chrome can garbage-collect queued utterances and stop mid-way.
-  chunks.forEach(function(c,i){var u=new SpeechSynthesisUtterance(c.trim());u.lang='nl-NL';if(voice)u.voice=voice;u.rate=1;u.volume=1;
-    u.onstart=function(){started=true;};
+  chunks.forEach(function(c,i){var u=new SpeechSynthesisUtterance(c.trim());u.lang='nl-NL';
+    // On iOS, assigning a listed voice that is not downloaded makes Safari stay silent; lang alone picks an installed Dutch voice.
+    if(voice&&!IOS)u.voice=voice;u.rate=1;u.volume=1;
+    u.onstart=function(){started=true;if(DBG&&i===0)toast('Spraak gestart ('+(u.voice?u.voice.name:'standaardstem nl-NL')+')');};
     u.onerror=function(e){if(e.error!=='interrupted'&&e.error!=='canceled'){toast('Voorlezen mislukt ('+e.error+'). Open de pagina in Safari of Chrome.');if(sayBtn===btn)stopSay();}};
     if(i===chunks.length-1)u.onend=function(){if(sayBtn===btn)stopSay();};utt.push(u);SP.speak(u);});
-  sayChk=setTimeout(function(){if(!started&&!SP.speaking&&sayBtn===btn){toast('Geen geluid? Zet je telefoon niet op stil, zet het mediavolume omhoog en open de pagina in Safari of Chrome (niet in WhatsApp).');stopSay();}},3000);
+  if(DBG)toast('Test: '+chunks.length+' zinnen, '+SP.getVoices().length+' stemmen, nl: '+(voice?voice.name:'geen')+', iOS: '+IOS);
+  sayChk=setTimeout(function(){if(!started&&!SP.speaking&&sayBtn===btn){toast(IOS?'Geen geluid? Zet de stilteschakelaar aan de zijkant van je iPhone uit (oranje = stil) en zet het volume omhoog.':'Geen geluid? Zet je telefoon niet op stil, zet het mediavolume omhoog en open de pagina in Safari of Chrome (niet in WhatsApp).');stopSay();}},3000);
 }
 document.querySelectorAll('.say').forEach(function(b){b.addEventListener('click',function(){say(b);});});
 var _show=show;show=function(n,ns){stopSay();_show(n,ns);};
